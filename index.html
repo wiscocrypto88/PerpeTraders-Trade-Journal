@@ -906,7 +906,7 @@
   $('modePill').onclick = openDataMenu;
 
   const savedTheme = store.get('theme', null);
-  if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+  document.documentElement.dataset.theme = savedTheme || 'dark';
   $('theme').onclick = () => {
     const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
     document.documentElement.dataset.theme = dark ? 'light' : 'dark';
