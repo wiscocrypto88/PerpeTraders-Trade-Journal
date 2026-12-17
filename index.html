@@ -1,0 +1,937 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading Journal</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --panel-2: #eef0f4; --line: #dde1e8;
+    --text: #151922; --muted: #646d7c; --faint: #9aa2b0;
+    --win: #0f8a4f; --win-bg: rgba(15,138,79,.12); --loss: #c8323a; --loss-bg: rgba(200,50,58,.12);
+    --open: #b7791f; --open-bg: rgba(183,121,31,.14); --accent: #3557d4; --on-accent: #ffffff;
+    --radius: 10px; color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1116; --panel: #161a21; --panel-2: #1d222b; --line: #2a303b;
+      --text: #e7eaf0; --muted: #9aa3b2; --faint: #6b7381;
+      --win: #3ccf86; --win-bg: rgba(60,207,134,.13); --loss: #ff6b6b; --loss-bg: rgba(255,107,107,.13);
+      --open: #f0b14a; --open-bg: rgba(240,177,74,.14); --accent: #7d9bff; --on-accent: #0e1116; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1116; --panel: #161a21; --panel-2: #1d222b; --line: #2a303b;
+    --text: #e7eaf0; --muted: #9aa3b2; --faint: #6b7381;
+    --win: #3ccf86; --win-bg: rgba(60,207,134,.13); --loss: #ff6b6b; --loss-bg: rgba(255,107,107,.13);
+    --open: #f0b14a; --open-bg: rgba(240,177,74,.14); --accent: #7d9bff; --on-accent: #0e1116; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  .sync { color: var(--faint); font-size: 12px; }
+  .grow { flex: 1; }
+  .tabs { display: flex; gap: 4px; background: var(--panel-2); padding: 3px; border-radius: 9px; }
+  .tabs button, .btn { border: 0; background: transparent; color: var(--muted); font: inherit;
+    padding: 6px 12px; border-radius: 7px; cursor: pointer; }
+  .tabs button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .btn { background: var(--panel); border: 1px solid var(--line); color: var(--text); }
+  .btn:hover { border-color: var(--faint); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.danger { color: var(--loss); }
+  .btn.small { padding: 3px 9px; font-size: 12px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 10px; border-radius: 99px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; }
+  .pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--open); display: inline-block; }
+  .pill.file i { background: var(--win); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .num { font-variant-numeric: tabular-nums; }
+  .pos { color: var(--win); } .neg { color: var(--loss); }
+  .muted { color: var(--muted); }
+  .notice { padding: 10px 14px; margin-bottom: 16px; border-left: 3px solid var(--open); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+  /* open trades */
+  .open-strip { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); margin-bottom: 16px; }
+  .open-strip:empty { display: none; }
+  .open-card { border-left: 3px solid var(--open); padding: 10px 12px; cursor: pointer; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px;
+    text-transform: uppercase; letter-spacing: .03em; }
+  .b-open { background: var(--open-bg); color: var(--open); }
+  .b-win { background: var(--win-bg); color: var(--win); }
+  .b-loss { background: var(--loss-bg); color: var(--loss); }
+  .b-breakeven { background: var(--panel-2); color: var(--muted); }
+
+  /* stats */
+  .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stat { padding: 12px 14px; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat .v { font-size: 20px; font-weight: 650; margin-top: 2px; }
+  .stat .s { font-size: 12px; color: var(--faint); }
+  @media (max-width: 860px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 480px) { .stats { grid-template-columns: repeat(2, 1fr); } .stat .v { font-size: 17px; } }
+
+  /* calendar */
+  .cal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+  @media (max-width: 980px) { .cal-layout { grid-template-columns: 1fr; } }
+  .cal-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .cal-head h2 { font-size: 16px; margin: 0 6px; min-width: 0; white-space: nowrap; }
+  @media (max-width: 420px) { .cal-head { padding: 10px 8px; gap: 4px; } .cal-head h2 { font-size: 14px; } #todayBtn { padding: 6px 8px; } .dow { padding: 6px 3px; font-size: 10px; } }
+  .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(0, 1.05fr); }
+  .dow { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .05em;
+    padding: 8px 8px 6px; border-bottom: 1px solid var(--line); }
+  .day, .wk { min-height: 84px; padding: 6px 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    display: flex; flex-direction: column; gap: 2px; }
+  .wk { border-right: 0; background: var(--panel-2); }
+  .day { cursor: pointer; position: relative; }
+  .day:hover { outline: 1px solid var(--faint); outline-offset: -1px; }
+  .day.out { opacity: .35; cursor: default; }
+  .day.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .day .d { font-size: 12px; color: var(--muted); }
+  .day.today .d { color: var(--accent); font-weight: 700; }
+  .day .p, .wk .p { font-weight: 650; font-size: 14px; }
+  .day .c, .wk .c { font-size: 11px; color: var(--muted); }
+  .day .dot { position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--open); }
+  .short { display: none; }
+  @media (max-width: 620px) {
+    .day, .wk { min-height: 62px; padding: 4px 5px; }
+    .day .p, .wk .p { font-size: 12px; }
+    .full { display: none; } .short { display: inline; }
+    .day .c, .wk .c { display: none; }
+  }
+
+  /* day panel + trade cards */
+  .side { padding: 14px; }
+  .side h3 { margin: 0 0 10px; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+  .trade { border: 1px solid var(--line); border-radius: 9px; margin-bottom: 10px; overflow: hidden; }
+  .trade > summary { list-style: none; cursor: pointer; padding: 10px 12px; display: grid;
+    grid-template-columns: 1fr auto; gap: 2px 10px; }
+  .trade > summary::-webkit-details-marker { display: none; }
+  .trade[open] > summary { border-bottom: 1px solid var(--line); background: var(--panel-2); }
+  .t-title { font-weight: 600; }
+  .t-pnl { font-weight: 650; text-align: right; }
+  .t-sub { font-size: 12px; color: var(--muted); }
+  .t-body { padding: 10px 12px 12px; display: grid; gap: 12px; }
+  .t-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .sec h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+  .kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; }
+  .kv div span { display: block; font-size: 11px; color: var(--faint); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+  .chip { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--line); }
+  .chip.bad { background: var(--loss-bg); border-color: transparent; color: var(--loss); }
+  .chip.good { background: var(--win-bg); border-color: transparent; color: var(--win); }
+  .quote { margin: 2px 0; white-space: pre-wrap; }
+  .empty { padding: 28px 16px; text-align: center; color: var(--muted); }
+
+  /* trades table */
+  .tbl-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+  tbody tr { cursor: pointer; } tbody tr:hover { background: var(--panel-2); }
+  td.r, th.r { text-align: right; }
+
+  /* insights */
+  .ins-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 860px) { .ins-grid { grid-template-columns: 1fr; } }
+  .ins { padding: 14px; }
+  .ins h3 { margin: 0 0 2px; font-size: 15px; }
+  .ins p.hint { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+  .bar-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) 84px; gap: 10px; align-items: center; padding: 4px 0; font-size: 13px; }
+  .bar-row .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-row .meta { font-size: 11px; color: var(--faint); }
+  .track { position: relative; height: 16px; }
+  .track .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--line); }
+  .track .fill { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; }
+  .callout { padding: 12px 14px; margin-bottom: 16px; border-left: 3px solid var(--accent); }
+
+  /* modal */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: flex-start; justify-content: center;
+    padding: 32px 16px; overflow-y: auto; z-index: 10; }
+  .modal.on { display: flex; }
+  .modal > .panel { width: 100%; max-width: 560px; padding: 16px; }
+  .modal > .panel.wide { max-width: 760px; }
+  .mhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .mhead strong { font-size: 16px; }
+
+  /* form */
+  fieldset { border: 1px solid var(--line); border-radius: 9px; margin: 0 0 12px; padding: 10px 12px 12px; min-width: 0; }
+  legend { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding: 0 6px; }
+  .fgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .fgrid .span2 { grid-column: span 2; } .fgrid .span4 { grid-column: 1 / -1; }
+  @media (max-width: 560px) { .fgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fgrid .span2 { grid-column: 1 / -1; } }
+  label, .field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
+  input, select, textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 7px; padding: 6px 8px; width: 100%; min-width: 0; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  textarea { resize: vertical; }
+  .field + .field, .fgrid + .field, .field + .fgrid, label.block { margin-top: 10px; }
+  .picker { display: flex; flex-wrap: wrap; gap: 5px; }
+  .picker button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--muted); cursor: pointer; }
+  .picker button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .picker input { width: 130px; padding: 3px 9px; font-size: 12px; border-radius: 99px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { flex: 1; font: inherit; font-size: 13px; border: 0; padding: 6px 4px; background: var(--bg); color: var(--muted); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .factions { display: flex; gap: 8px; align-items: center; position: sticky; bottom: -16px; background: var(--panel);
+    padding: 10px 0 2px; border-top: 1px solid var(--line); }
+  .ferr { color: var(--loss); font-size: 13px; }
+  .data-row { display: flex; gap: 10px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+  .data-row:first-of-type { border-top: 0; }
+  .data-row div { flex: 1; }
+  .data-row p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--bg);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 20; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.on { opacity: 1; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Trading Journal</h1>
+    <button class="pill" id="modePill" title="Where your trades are saved"><i></i><span id="modeText">…</span></button>
+    <span class="sync" id="sync"></span>
+    <span class="grow"></span>
+    <button class="btn primary" id="newTrade">+ New trade</button>
+    <div class="tabs" role="tablist">
+      <button data-tab="calendar" class="on">Calendar</button>
+      <button data-tab="trades">Trades</button>
+      <button data-tab="insights">Insights</button>
+    </div>
+    <button class="btn" id="theme" title="Toggle light/dark">◐</button>
+  </header>
+
+  <div id="notice" class="panel notice" hidden></div>
+  <div id="openStrip" class="open-strip"></div>
+
+  <section id="tab-calendar">
+    <div class="stats" id="stats"></div>
+    <div class="cal-layout">
+      <div class="panel">
+        <div class="cal-head">
+          <button class="btn" id="prev" aria-label="Previous month">‹</button>
+          <h2 id="monthLabel"></h2>
+          <button class="btn" id="next" aria-label="Next month">›</button>
+          <span class="grow"></span>
+          <button class="btn" id="todayBtn">Today</button>
+        </div>
+        <div class="cal" id="cal"></div>
+      </div>
+      <div class="panel side" id="dayPanel"></div>
+    </div>
+  </section>
+
+  <section id="tab-trades" hidden>
+    <div class="panel tbl-wrap" id="tradeTable"></div>
+  </section>
+
+  <section id="tab-insights" hidden>
+    <div id="insights"></div>
+  </section>
+</div>
+
+<div class="modal" id="modal"><div class="panel" id="modalBody"></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="importFile" accept=".js,.json,application/json,text/javascript" hidden>
+<datalist id="instList"></datalist>
+<datalist id="setupList"></datalist>
+
+<script>
+(() => {
+  // ================= helpers =================
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const NEG_EMO = /anx|fear|fomo|greed|impat|revenge|frustr|angry|anger|tilt|bored|euphor|hesit|tired|distract|stress|nerv|panic|doubt|rush|desper|overconf|regret|disappoint/i;
+  const POS_EMO = /calm|confid|focus|patient|disciplin|relax|clear|neutral|content|proud|grateful|relieved|satisf/i;
+  const PRE_EMOTIONS = ['calm', 'focused', 'confident', 'patient', 'neutral', 'anxious', 'fomo', 'impatient', 'greedy', 'revenge', 'hesitant', 'bored', 'tired', 'frustrated'];
+  const POST_EMOTIONS = ['relieved', 'proud', 'satisfied', 'calm', 'neutral', 'regret', 'frustrated', 'angry', 'disappointed', 'euphoric', 'anxious'];
+  const MISTAKES = ['exited early', 'chased', 'moved stop', 'oversized', 'no plan', 'revenge trade', 'held loser', 'early entry', 'ignored my signal'];
+  const EXIT_REASONS = ['target', 'stop', 'trailed stop', 'early by hand', 'breakeven', 'time', 'other'];
+  const POINT_VALUE = { MNQ: 2, NQ: 20, MES: 5, ES: 50, M2K: 5, RTY: 50, MYM: 0.5, YM: 5, MGC: 10, GC: 100, MCL: 100, CL: 1000 };
+  const FILE_HEADER = '// Trading journal data. Written by journal.py — edit by hand only if you keep it valid JSON.\n' +
+    '// index.html reads this file; every trade is one object in the list.\n';
+
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('tj:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('tj:' + k, JSON.stringify(v)); return true; } catch { return false; } },
+  };
+  const idb = {
+    open() { return new Promise((res, rej) => { const r = indexedDB.open('trade-journal', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+    async get(k) { try { const db = await this.open(); return await new Promise((res) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); }); } catch { return undefined; } },
+    async set(k, v) { try { const db = await this.open(); await new Promise((res) => { const tx = db.transaction('kv', 'readwrite'); v === undefined ? tx.objectStore('kv').delete(k) : tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = res; }); } catch {} },
+  };
+
+  function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function hm(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function money(v, compact) {
+    if (v == null || isNaN(v)) return '—';
+    const s = v > 0 ? '+' : v < 0 ? '−' : '';
+    const a = Math.abs(v);
+    if (compact && a >= 1000) return s + '$' + (a / 1000).toFixed(a >= 10000 ? 0 : 1) + 'k';
+    return s + '$' + a.toLocaleString(undefined, { minimumFractionDigits: compact ? 0 : 2, maximumFractionDigits: compact ? 0 : 2 });
+  }
+  const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted');
+  const closed = (l) => l.filter((t) => t.status === 'closed' && typeof t.pnl === 'number');
+  const list = (v) => (Array.isArray(v) ? v : v ? String(v).split(/\s*,\s*/) : []).filter(Boolean);
+  const yesNo = (v) => (v === true ? 'Yes' : v === false ? 'No' : '—');
+  const numv = (v) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return isFinite(n) ? n : null; };
+  const round2 = (n) => Math.round(n * 100) / 100;
+  let toastTimer;
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2600); }
+
+  // ================= trade math (mirrors journal.py) =================
+  function derive(t) {
+    for (const k of ['points', 'grossPnl', 'rMultiple', 'plannedRisk']) delete t[k];
+    const inst = String(t.instrument || '').toUpperCase().trim();
+    if (inst) t.instrument = inst;
+    let d = String(t.direction || '').toLowerCase();
+    if (['buy', 'b', 'l'].includes(d)) d = 'long';
+    if (['sell', 's', 'sh'].includes(d)) d = 'short';
+    if (d) t.direction = d;
+    const sign = d === 'long' ? 1 : d === 'short' ? -1 : null;
+    const entry = numv(t.entryPrice), exit = numv(t.exitPrice), stop = numv(t.stop), qty = numv(t.contracts), pv = POINT_VALUE[inst];
+    if (sign && entry != null && exit != null) {
+      const pts = (exit - entry) * sign;
+      t.points = round2(pts);
+      if (pv && qty) t.grossPnl = round2(pts * pv * qty);
+      if (stop != null && Math.abs(entry - stop) > 0) t.rMultiple = round2(pts / Math.abs(entry - stop));
+    }
+    if (sign && entry != null && stop != null && pv && qty) t.plannedRisk = round2(Math.abs(entry - stop) * pv * qty);
+    if (numv(t.pnl) == null && t.grossPnl != null) { t.pnl = round2(t.grossPnl - (numv(t.fees) || 0)); t.pnlEstimated = true; }
+    else if (numv(t.pnl) != null) t.pnl = numv(t.pnl);
+    else { delete t.pnl; delete t.pnlEstimated; }
+    const pnl = numv(t.pnl);
+    if (pnl != null) { t.status = 'closed'; t.outcome = pnl > 0 ? 'win' : pnl < 0 ? 'loss' : 'breakeven'; }
+    else { t.status = 'open'; delete t.outcome; }
+    return t;
+  }
+  function newId(all, date, time) {
+    const base = date.replace(/-/g, '') + '-' + (time || '0000').replace(':', '').slice(0, 4);
+    const ids = new Set(all.map((t) => t.id));
+    let n = 1; while (ids.has(base + '-' + n)) n++;
+    return base + '-' + n;
+  }
+  function sortTrades(l) { return l.sort((a, b) => ((a.date || '') + (a.entryTime || '') + a.id).localeCompare((b.date || '') + (b.entryTime || '') + b.id)); }
+  function parseTrades(text) {
+    const s = text.indexOf('['), e = text.lastIndexOf(']');
+    if (s < 0 || e < 0) return [];
+    const arr = JSON.parse(text.slice(s, e + 1));
+    return Array.isArray(arr) ? arr.filter((t) => t && typeof t === 'object') : [];
+  }
+  const serialize = (l) => FILE_HEADER + 'window.TRADES = ' + JSON.stringify(sortTrades(l), null, 2) + ';\n';
+
+  // ================= storage =================
+  // mode 'file'    → connected to trades.js on disk (Chrome/Edge); reads + writes the same file Claude writes.
+  // mode 'browser' → trades.js is read-only (if present); manual entries live in this browser's storage.
+  let mode = 'browser';
+  let fileHandle = null, lastFileText = null;
+  let fileTrades = [];                       // from trades.js
+  let localTrades = store.get('localTrades', []);
+  let trades = [];                           // what the page shows
+  let scriptFound = false, pendingHandle = null;
+  const canPick = typeof window.showOpenFilePicker === 'function';
+
+  function rebuild() {
+    trades = mode === 'file' ? fileTrades.slice() : sortTrades([...fileTrades, ...localTrades.filter((l) => !fileTrades.some((f) => f.id === l.id))]);
+    refreshLists();
+  }
+  const isEditable = (t) => mode === 'file' || localTrades.some((l) => l.id === t.id);
+
+  function loadScript() {
+    if (mode === 'file') return;
+    const old = $('dataScript'); if (old) old.remove();
+    window.TRADES = undefined;
+    const s = document.createElement('script');
+    s.id = 'dataScript'; s.charset = 'utf-8'; s.src = 'trades.js?v=' + Date.now();
+    s.onload = () => { if (mode === 'file') return; scriptFound = true; applyFileTrades(Array.isArray(window.TRADES) ? window.TRADES : []); };
+    s.onerror = () => { if (mode === 'file') return; scriptFound = false; applyFileTrades([]); };
+    document.body.appendChild(s);
+  }
+  let lastSig = null;
+  function applyFileTrades(data) {
+    stamp();
+    const sig = JSON.stringify(data) + '|' + JSON.stringify(localTrades) + mode;
+    if (sig === lastSig) return;
+    lastSig = sig; fileTrades = data; rebuild(); render();
+  }
+  function stamp() { $('sync').textContent = 'synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }); }
+
+  async function readHandle() {
+    const text = await (await fileHandle.getFile()).text();
+    if (text === lastFileText) { stamp(); return; }
+    lastFileText = text;
+    applyFileTrades(text.trim() ? parseTrades(text) : []);
+  }
+  async function writeHandle(text) {
+    const w = await fileHandle.createWritable();
+    await w.write(text); await w.close();
+    lastFileText = text;
+  }
+  async function poll() {
+    if (mode === 'file') {
+      try { await readHandle(); }
+      catch (err) { disconnect(true); notice('Lost access to <strong>trades.js</strong> (moved or renamed?). Showing browser mode — reconnect from the menu.'); }
+    } else loadScript();
+  }
+
+  async function useHandle(h, { migrate = true } = {}) {
+    const text = await (await h.getFile()).text();
+    if (text.trim() && !/window\.TRADES\s*=/.test(text) && !text.trim().startsWith('[')) throw new Error('That file isn’t a trades.js journal file.');
+    parseTrades(text || '[]');               // throws if it's broken JSON
+    fileHandle = h; mode = 'file'; lastFileText = null; pendingHandle = null;
+    await idb.set('handle', h);
+    await readHandle();
+    if (migrate && localTrades.length) {
+      if (confirm(`Move the ${localTrades.length} trade${localTrades.length === 1 ? '' : 's'} saved in this browser into ${h.name}?`)) {
+        await commit((all) => { for (const t of localTrades) if (!all.some((f) => f.id === t.id)) all.push(t); });
+        localTrades = []; store.set('localTrades', localTrades);
+      }
+    }
+    hideNotice(); updateModePill(); rebuild(); render();
+  }
+  async function connect() {
+    if (!canPick) { alert('This browser can’t write files. Use Chrome or Edge to connect trades.js — or keep using browser mode and Export backups.'); return; }
+    try {
+      const [h] = await window.showOpenFilePicker({ multiple: false, types: [{ description: 'Journal data (trades.js)', accept: { 'text/javascript': ['.js'] } }] });
+      if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') return toast('Permission not granted');
+      await useHandle(h);
+      toast('Connected to ' + h.name);
+      closeModal();
+    } catch (err) { if (err && err.name !== 'AbortError') alert(err.message || String(err)); }
+  }
+  async function reconnect() {
+    const h = pendingHandle; if (!h) return connect();
+    try {
+      if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
+      await useHandle(h); toast('Connected to ' + h.name);
+    } catch (err) { alert(err.message || String(err)); }
+  }
+  function disconnect(keepHandle) {
+    mode = 'browser'; fileHandle = null; lastFileText = null; lastSig = null;
+    if (!keepHandle) idb.set('handle', undefined);
+    updateModePill(); loadScript();
+  }
+  async function commit(mutator) {
+    if (mode === 'file') {
+      const text = await (await fileHandle.getFile()).text();   // re-read so we never overwrite Claude's latest entry
+      const all = text.trim() ? parseTrades(text) : [];
+      mutator(all);
+      const out = serialize(all);
+      await writeHandle(out);
+      fileTrades = all;
+    } else {
+      mutator(localTrades);
+      sortTrades(localTrades);
+      if (!store.set('localTrades', localTrades)) toast('Browser storage is blocked — this entry won’t survive a reload');
+    }
+    lastSig = null; rebuild(); render();
+  }
+
+  function updateModePill() {
+    const p = $('modePill');
+    p.classList.toggle('file', mode === 'file');
+    $('modeText').textContent = mode === 'file' ? 'Saving to ' + (fileHandle?.name || 'trades.js') : 'Saving in this browser';
+  }
+  function notice(html) { $('notice').innerHTML = html; $('notice').hidden = false; }
+  function hideNotice() { $('notice').hidden = true; }
+
+  // ================= view state =================
+  const now = new Date();
+  let view = { y: now.getFullYear(), m: now.getMonth() };
+  let selected = ymd(now);
+  let tab = store.get('tab', 'calendar');
+
+  function stats(l) {
+    const c = closed(l);
+    const wins = c.filter((t) => t.pnl > 0), losses = c.filter((t) => t.pnl < 0);
+    const gw = wins.reduce((a, t) => a + t.pnl, 0), gl = losses.reduce((a, t) => a + t.pnl, 0);
+    const planned = c.filter((t) => typeof t.followedPlan === 'boolean');
+    return {
+      n: c.length, net: gw + gl, wins: wins.length, losses: losses.length,
+      winRate: c.length ? wins.length / c.length : null,
+      avgW: wins.length ? gw / wins.length : null, avgL: losses.length ? gl / losses.length : null,
+      pf: gl ? gw / Math.abs(gl) : null,
+      plan: planned.length ? planned.filter((t) => t.followedPlan).length / planned.length : null, planN: planned.length,
+    };
+  }
+
+  // ================= rendering =================
+  function render() {
+    renderOpen(); renderStats(); renderCalendar(); renderDay(); renderTable(); renderInsights(); showTab(tab);
+  }
+  function refreshLists() {
+    const inst = new Set(Object.keys(POINT_VALUE)); const setups = new Set();
+    for (const t of trades) { if (t.instrument) inst.add(t.instrument); if (t.setup) setups.add(t.setup); }
+    $('instList').innerHTML = [...inst].map((v) => `<option value="${esc(v)}">`).join('');
+    $('setupList').innerHTML = [...setups].map((v) => `<option value="${esc(v)}">`).join('');
+  }
+
+  function renderOpen() {
+    const open = trades.filter((t) => t.status === 'open');
+    $('openStrip').innerHTML = open.map((t) => `
+      <div class="panel open-card" data-view="${esc(t.id)}">
+        <div><span class="badge b-open">Open</span> <strong>${esc(t.instrument || '?')} ${esc(t.direction || '')}</strong>
+          ${t.contracts ? '×' + esc(t.contracts) : ''} @ ${esc(t.entryPrice ?? '?')}</div>
+        <div class="t-sub">${esc(t.date)} ${esc(t.entryTime || '')} · ${esc(t.setup || 'no setup noted')}
+          ${t.stop != null ? ' · stop ' + esc(t.stop) : ''}${t.target != null ? ' · target ' + esc(t.target) : ''}</div>
+        <div class="chips">${list(t.preEmotions).map(chip).join('')}</div>
+        ${isEditable(t) ? `<div class="t-actions"><button class="btn small" data-close-trade="${esc(t.id)}">Close trade</button></div>` : ''}
+      </div>`).join('');
+  }
+  function monthTrades() {
+    const key = view.y + '-' + String(view.m + 1).padStart(2, '0');
+    return trades.filter((t) => (t.date || '').startsWith(key));
+  }
+  function renderStats() {
+    const s = stats(monthTrades());
+    const cell = (k, v, sub = '', c = '') => `<div class="panel stat"><div class="k">${k}</div><div class="v num ${c}">${v}</div><div class="s">${sub}</div></div>`;
+    $('stats').innerHTML = [
+      cell('Net P&L (month)', money(s.net), s.n + ' closed trade' + (s.n === 1 ? '' : 's'), cls(s.net)),
+      cell('Win rate', s.winRate == null ? '—' : Math.round(s.winRate * 100) + '%', s.wins + 'W · ' + s.losses + 'L'),
+      cell('Avg win', money(s.avgW), '', 'pos'),
+      cell('Avg loss', money(s.avgL), '', 'neg'),
+      cell('Profit factor', s.pf == null ? '—' : s.pf.toFixed(2), 'gross win ÷ gross loss'),
+      cell('Followed plan', s.plan == null ? '—' : Math.round(s.plan * 100) + '%', s.planN ? 'of ' + s.planN + ' rated' : 'not rated yet'),
+    ].join('');
+  }
+  function renderCalendar() {
+    const first = new Date(view.y, view.m, 1);
+    $('monthLabel').textContent = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const byDay = {};
+    for (const t of trades) (byDay[t.date] ||= []).push(t);
+    const sums = {}; for (const t of closed(monthTrades())) sums[t.date] = (sums[t.date] || 0) + t.pnl;
+    const maxAbs = Math.max(1, ...Object.values(sums).map(Math.abs));
+    const start = new Date(first); start.setDate(1 - first.getDay());
+    const todayKey = ymd(new Date());
+    let html = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Week'].map((d) => `<div class="dow">${d}</div>`).join('');
+    const d = new Date(start);
+    for (let w = 0; w < 6; w++) {
+      if (w > 0 && d.getMonth() !== view.m) break;
+      let wkNet = 0, wkN = 0;
+      for (let i = 0; i < 7; i++) {
+        const key = ymd(d), inMonth = d.getMonth() === view.m;
+        const dayT = byDay[key] || [];
+        const c = closed(dayT);
+        const net = c.reduce((a, t) => a + t.pnl, 0);
+        if (inMonth) { wkNet += net; wkN += c.length; }
+        const hasOpen = dayT.some((t) => t.status === 'open');
+        let bg = '';
+        if (inMonth && c.length) {
+          const a = 0.12 + 0.5 * Math.min(1, Math.abs(net) / maxAbs);
+          bg = net === 0 ? 'background: var(--panel-2);' : `background: color-mix(in srgb, ${net > 0 ? 'var(--win)' : 'var(--loss)'} ${Math.round(a * 100)}%, transparent);`;
+        }
+        html += `<div class="day ${inMonth ? '' : 'out'} ${key === todayKey ? 'today' : ''} ${key === selected ? 'sel' : ''}"
+            ${inMonth ? `data-day="${key}"` : ''} style="${bg}">
+          <span class="d">${d.getDate()}</span>
+          ${hasOpen && inMonth ? '<span class="dot" title="open trade"></span>' : ''}
+          ${inMonth && c.length ? `<span class="p num"><span class="full">${money(net, true)}</span><span class="short">${money(net, true).replace('$', '')}</span></span>
+            <span class="c">${c.length} trade${c.length === 1 ? '' : 's'}</span>` : ''}
+        </div>`;
+        d.setDate(d.getDate() + 1);
+      }
+      html += `<div class="wk">${wkN ? `<span class="c">Week</span><span class="p num ${cls(wkNet)}"><span class="full">${money(wkNet, true)}</span><span class="short">${money(wkNet, true).replace('$', '')}</span></span><span class="c">${wkN} trade${wkN === 1 ? '' : 's'}</span>` : ''}</div>`;
+    }
+    $('cal').innerHTML = html;
+  }
+  function renderDay() {
+    const dayT = trades.filter((t) => t.date === selected);
+    const label = new Date(selected + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    const net = closed(dayT).reduce((a, t) => a + t.pnl, 0);
+    $('dayPanel').innerHTML = `<h3>${label}<span class="grow"></span>${closed(dayT).length ? `<span class="num ${cls(net)}">${money(net)}</span>` : ''}
+        <button class="btn small" data-new-on="${selected}" title="Add a trade on this day">+ Add</button></h3>` +
+      (dayT.length ? dayT.map((t) => tradeCard(t, dayT.length === 1)).join('')
+        : `<div class="empty">No trades this day.<br><span class="t-sub">Click “+ Add”, or tell Claude “I entered a trade”.</span></div>`);
+  }
+  function chip(e) {
+    const c = NEG_EMO.test(e) ? 'bad' : POS_EMO.test(e) ? 'good' : '';
+    return `<span class="chip ${c}">${esc(e)}</span>`;
+  }
+  function tradeCard(t, openByDefault) {
+    const out = t.status === 'open' ? 'open' : t.outcome || 'breakeven';
+    const field = (k, v) => `<div><span>${k}</span><span class="num">${v == null || v === '' ? '—' : esc(v)}</span></div>`;
+    const text = (k, v) => (v ? `<div><span class="t-sub">${k}</span><p class="quote">${esc(v)}</p></div>` : '');
+    const editable = isEditable(t);
+    return `<details class="trade" ${openByDefault ? 'open' : ''}>
+      <summary>
+        <span class="t-title">${esc(t.instrument || '?')} ${esc(t.direction || '')} ${t.contracts ? '×' + esc(t.contracts) : ''}
+          <span class="badge b-${out}">${out}</span></span>
+        <span class="t-pnl num ${cls(t.pnl)}">${t.status === 'open' ? '' : money(t.pnl)}${t.pnlEstimated ? '<span class="t-sub" title="estimated from prices; fees not included"> est</span>' : ''}</span>
+        <span class="t-sub">${esc(t.entryTime || '')}${t.exitTime ? '–' + esc(t.exitTime) : ''} · ${esc(t.setup || 'no setup noted')}</span>
+        <span class="t-sub" style="text-align:right">${t.rMultiple != null ? esc(t.rMultiple) + 'R' : ''}${t.grade ? ' · grade ' + esc(t.grade) : ''}</span>
+      </summary>
+      <div class="t-body">
+        <div class="sec"><h4>Trade</h4><div class="kv">
+          ${field('Entry', t.entryPrice)}${field('Stop', t.stop)}${field('Target', t.target)}
+          ${field('Exit', t.exitPrice)}${field('Points', t.points)}${field('Risk $', t.plannedRisk)}
+          ${field('Timeframe', t.timeframe)}${field('Confidence', t.confidence != null ? t.confidence + '/10' : null)}${field('In plan', yesNo(t.planned))}
+        </div></div>
+        <div class="sec"><h4>Setup & thesis</h4>${text('Setup', t.setup)}${text('Why I took it', t.thesis)}
+          ${t.chartUrl && /^https?:\/\//i.test(t.chartUrl) ? `<a href="${esc(t.chartUrl)}" target="_blank" rel="noopener">Chart snapshot ↗</a>` : ''}</div>
+        <div class="sec"><h4>Before / during</h4>
+          <div class="chips">${list(t.preEmotions).map(chip).join('') || '<span class="t-sub">no emotions logged</span>'}</div>
+          ${text('Feelings', t.preFeelings)}${text('Thoughts', t.preThoughts)}</div>
+        ${t.status === 'closed' ? `<div class="sec"><h4>After</h4>
+          <div class="kv">${field('Exit reason', t.exitReason)}${field('Exited early', yesNo(t.exitedEarly))}${field('Followed plan', yesNo(t.followedPlan))}</div>
+          <div class="chips">${list(t.postEmotions).map(chip).join('')}</div>
+          ${text('Exit notes', t.exitNotes)}${text('Thoughts after', t.postThoughts)}
+          ${list(t.mistakes).length ? `<div><span class="t-sub">Mistakes</span><div class="chips">${list(t.mistakes).map((m) => `<span class="chip bad">${esc(m)}</span>`).join('')}</div></div>` : ''}
+          ${text('Lesson', t.lessons)}</div>` : ''}
+        <div class="t-actions">
+          ${editable ? `<button class="btn small" data-edit="${esc(t.id)}">Edit</button>
+            ${t.status === 'open' ? `<button class="btn small" data-close-trade="${esc(t.id)}">Close trade</button>` : ''}
+            <button class="btn small danger" data-delete="${esc(t.id)}">Delete</button>`
+            : `<span class="t-sub">From trades.js — connect the file (menu at the top) to edit it here.</span>`}
+          <span class="grow"></span><span class="t-sub">id ${esc(t.id)}</span>
+        </div>
+      </div>
+    </details>`;
+  }
+  function renderTable() {
+    const rows = [...trades].sort((a, b) => ((b.date || '') + (b.entryTime || '')).localeCompare((a.date || '') + (a.entryTime || '')));
+    if (!rows.length) { $('tradeTable').innerHTML = '<div class="empty">No trades yet. Click “+ New trade”, or tell Claude “I entered a trade”.</div>'; return; }
+    $('tradeTable').innerHTML = `<table><thead><tr>
+      <th>Date</th><th>Time</th><th>Instr</th><th>Side</th><th>Setup</th><th>Feeling</th><th>Exit</th><th class="r">R</th><th class="r">P&L</th></tr></thead><tbody>
+      ${rows.map((t) => `<tr data-view="${esc(t.id)}">
+        <td>${esc(t.date)}</td><td>${esc(t.entryTime || '')}</td><td>${esc(t.instrument || '')}</td><td>${esc(t.direction || '')} ${t.contracts ? '×' + esc(t.contracts) : ''}</td>
+        <td>${esc(t.setup || '')}</td><td>${esc(list(t.preEmotions).slice(0, 2).join(', '))}</td><td>${esc(t.exitReason || (t.status === 'open' ? 'open' : ''))}</td>
+        <td class="r num">${t.rMultiple ?? ''}</td>
+        <td class="r num ${cls(t.pnl)}">${t.status === 'open' ? '<span class="badge b-open">open</span>' : money(t.pnl)}</td></tr>`).join('')}
+      </tbody></table>`;
+  }
+  function groupBy(l, keyFn) {
+    const g = {};
+    for (const t of l) for (const k of [].concat(keyFn(t))) { if (k == null || k === '') continue; const key = String(k).toLowerCase(); (g[key] ||= { label: String(k), list: [] }).list.push(t); }
+    return Object.values(g).map((x) => ({ label: x.label, ...stats(x.list) })).sort((a, b) => b.n - a.n);
+  }
+  function barBlock(title, hint, rows) {
+    if (!rows.length) return `<div class="panel ins"><h3>${title}</h3><p class="hint">${hint}</p><div class="t-sub">Not enough data yet.</div></div>`;
+    const max = Math.max(1, ...rows.map((r) => Math.abs(r.net)));
+    return `<div class="panel ins"><h3>${title}</h3><p class="hint">${hint}</p>${rows.slice(0, 10).map((r) => {
+      const w = (Math.abs(r.net) / max) * 50;
+      const style = r.net >= 0 ? `left:50%;width:${w}%;background:var(--win)` : `right:50%;width:${w}%;background:var(--loss)`;
+      return `<div class="bar-row"><div class="lbl" title="${esc(r.label)}">${esc(r.label)}<div class="meta">${r.n} trade${r.n === 1 ? '' : 's'} · ${r.winRate == null ? '—' : Math.round(r.winRate * 100) + '% win'}</div></div>
+        <div class="track"><div class="mid"></div><div class="fill" style="${style}"></div></div>
+        <div class="num ${cls(r.net)}" style="text-align:right">${money(r.net, true)}</div></div>`;
+    }).join('')}</div>`;
+  }
+  function renderInsights() {
+    const c = closed(trades);
+    if (!c.length) { $('insights').innerHTML = '<div class="panel empty">Insights appear once you have closed trades.</div>'; return; }
+    const all = stats(c);
+    const early = c.filter((t) => t.exitedEarly === true), notEarly = c.filter((t) => t.exitedEarly === false);
+    const callouts = [];
+    if (early.length) {
+      const e = stats(early), ne = stats(notEarly);
+      callouts.push(`Exited early on <strong>${early.length}</strong> of ${c.length} trades — net <span class="${cls(e.net)}">${money(e.net)}</span>` +
+        (notEarly.length ? `, vs <span class="${cls(ne.net)}">${money(ne.net)}</span> on the ${notEarly.length} you let play out.` : '.'));
+    }
+    const negEmo = c.filter((t) => list(t.preEmotions).some((e) => NEG_EMO.test(e)));
+    if (negEmo.length && negEmo.length < c.length) {
+      const n = stats(negEmo), rest = stats(c.filter((t) => !negEmo.includes(t)));
+      callouts.push(`Trades entered feeling anxious/FOMO/impatient etc.: <strong>${negEmo.length}</strong>, avg <span class="${cls(n.net / n.n)}">${money(n.net / n.n)}</span> per trade vs <span class="${cls(rest.net / rest.n)}">${money(rest.net / rest.n)}</span> otherwise.`);
+    }
+    const small = c.length < 20 ? `<div class="t-sub" style="margin-top:6px">Only ${c.length} closed trade${c.length === 1 ? '' : 's'} so far, so treat these splits as early hints, not proof.</div>` : '';
+    $('insights').innerHTML = `
+      <div class="panel callout"><strong>All time:</strong> ${all.n} trades · net <span class="${cls(all.net)}">${money(all.net)}</span> ·
+        ${Math.round(all.winRate * 100)}% win · PF ${all.pf == null ? '—' : all.pf.toFixed(2)}
+        ${callouts.map((x) => `<div style="margin-top:6px">${x}</div>`).join('')}${small}</div>
+      <div class="ins-grid">
+        ${barBlock('By emotion before entry', 'Each trade counts once for every emotion tagged on it.', groupBy(c, (t) => list(t.preEmotions)))}
+        ${barBlock('By setup', 'Which setups actually pay.', groupBy(c, (t) => t.setup || 'none'))}
+        ${barBlock('By exit reason', 'Target, stop, early by hand, trailed…', groupBy(c, (t) => t.exitReason || 'not noted'))}
+        ${barBlock('Followed the plan?', 'Your own rating after each trade.', groupBy(c, (t) => t.followedPlan === true ? 'Followed plan' : t.followedPlan === false ? 'Broke plan' : null))}
+        ${barBlock('By confidence at entry', '1–10 rating you gave when you got in.', groupBy(c, (t) => t.confidence == null ? null : t.confidence >= 8 ? '8–10 high' : t.confidence >= 5 ? '5–7 medium' : '1–4 low'))}
+        ${barBlock('By hour of entry', 'Local time on this PC.', groupBy(c, (t) => t.entryTime ? t.entryTime.slice(0, 2) + ':00' : null).sort((a, b) => a.label.localeCompare(b.label)))}
+        ${barBlock('Mistakes', 'Tags you named after the trade.', groupBy(c, (t) => list(t.mistakes)))}
+        ${barBlock('By instrument', '', groupBy(c, (t) => t.instrument))}
+      </div>`;
+  }
+  function showTab(name) {
+    tab = name; store.set('tab', name);
+    for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === name);
+    for (const s of ['calendar', 'trades', 'insights']) $('tab-' + s).hidden = s !== name;
+  }
+
+  // ================= modal =================
+  function openModal(html, wide) {
+    const body = $('modalBody');
+    body.className = 'panel' + (wide ? ' wide' : '');
+    body.innerHTML = html;
+    $('modal').classList.add('on');
+    $('modal').scrollTop = 0;
+  }
+  function closeModal() { $('modal').classList.remove('on'); $('modalBody').innerHTML = ''; }
+  function viewTrade(id) {
+    const t = trades.find((x) => x.id === id); if (!t) return;
+    openModal(`<div class="mhead"><strong>${esc(t.date)}</strong><button class="btn" data-dismiss>Close</button></div>${tradeCard(t, true)}`);
+  }
+
+  // ================= manual entry form =================
+  const TEXT_FIELDS = ['date', 'entryTime', 'instrument', 'setup', 'timeframe', 'thesis', 'chartUrl', 'preFeelings', 'preThoughts',
+    'exitTime', 'exitReason', 'exitNotes', 'postThoughts', 'lessons', 'grade'];
+  const NUM_FIELDS = ['contracts', 'entryPrice', 'stop', 'target', 'exitPrice', 'pnl', 'fees', 'confidence'];
+  const BOOL_FIELDS = ['planned', 'exitedEarly', 'followedPlan'];
+  const LIST_FIELDS = { preEmotions: PRE_EMOTIONS, postEmotions: POST_EMOTIONS, mistakes: MISTAKES };
+
+  function picker(name, presets, selected) {
+    const sel = list(selected);
+    const all = [...presets, ...sel.filter((s) => !presets.some((p) => p.toLowerCase() === s.toLowerCase()))];
+    return `<div class="picker" data-picker="${name}">${all.map((p) => `<button type="button" class="${sel.some((s) => s.toLowerCase() === p.toLowerCase()) ? 'on' : ''}" data-val="${esc(p)}">${esc(p)}</button>`).join('')}
+      <input type="text" placeholder="+ add your own" data-custom="${name}" aria-label="Add your own"></div>`;
+  }
+  const opt = (v, label, cur) => `<option value="${esc(v)}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${esc(label)}</option>`;
+  const boolSelect = (name, cur, yes = 'Yes', no = 'No') => `<select name="${name}">${opt('', '—', cur == null ? '' : null)}${opt('true', yes, cur === true ? 'true' : null)}${opt('false', no, cur === false ? 'false' : null)}</select>`;
+
+  function openForm(t, focus) {
+    const isNew = !t;
+    const n = new Date();
+    t = t ? { ...t } : { date: focus?.date || ymd(n), entryTime: focus?.date && focus.date !== ymd(n) ? '' : hm(n) };
+    const pnlShown = t.pnlEstimated ? '' : t.pnl;
+    const dir = t.direction || '';
+    openModal(`<form id="tradeForm" novalidate>
+      <div class="mhead"><strong>${isNew ? 'New trade' : 'Edit trade'}</strong><button type="button" class="btn" data-dismiss>Cancel</button></div>
+      <fieldset><legend>Trade</legend>
+        <div class="fgrid">
+          <label>Date<input type="date" name="date" required></label>
+          <label>Entry time<input type="time" name="entryTime"></label>
+          <label>Instrument<input name="instrument" list="instList" placeholder="MNQ" autocomplete="off"></label>
+          <div class="field">Side<div class="seg" data-seg="direction">
+            <button type="button" data-val="long" class="${dir === 'long' ? 'on' : ''}">Long</button>
+            <button type="button" data-val="short" class="${dir === 'short' ? 'on' : ''}">Short</button></div></div>
+          <label>Contracts<input type="number" step="any" min="0" name="contracts" inputmode="decimal"></label>
+          <label>Entry price<input type="number" step="any" name="entryPrice" inputmode="decimal"></label>
+          <label>Stop<input type="number" step="any" name="stop" inputmode="decimal"></label>
+          <label>Target<input type="number" step="any" name="target" inputmode="decimal"></label>
+          <label class="span2">Setup<input name="setup" list="setupList" placeholder="e.g. Sweep → CISD" autocomplete="off"></label>
+          <label>Timeframe<input name="timeframe" placeholder="1m"></label>
+          <label>Confidence<select name="confidence">${opt('', '—', t.confidence == null ? '' : null)}${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => opt(i, i + '/10', t.confidence)).join('')}</select></label>
+          <label class="span4">Why I took it<textarea name="thesis" rows="2"></textarea></label>
+          <label class="span2">In my plan?${boolSelect('planned', t.planned, 'Yes — planned', 'No — a reaction')}</label>
+          <label class="span2">Chart link<input type="url" name="chartUrl" placeholder="TradingView snapshot URL"></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>Before / during</legend>
+        <div class="field">How I feel going in${picker('preEmotions', PRE_EMOTIONS, t.preEmotions)}</div>
+        <label class="block">Feelings<textarea name="preFeelings" rows="2" placeholder="Body, mood, energy…"></textarea></label>
+        <label class="block">Thoughts<textarea name="preThoughts" rows="2" placeholder="What's going through your head?"></textarea></label>
+      </fieldset>
+      <fieldset id="exitSet"><legend>Exit — leave blank while the trade is open</legend>
+        <div class="fgrid">
+          <label>Exit time<input type="time" name="exitTime"></label>
+          <label>Exit price<input type="number" step="any" name="exitPrice" inputmode="decimal"></label>
+          <label>Net P&amp;L $<input type="number" step="any" name="pnl" inputmode="decimal" placeholder="auto from prices"></label>
+          <label>Fees $<input type="number" step="any" min="0" name="fees" inputmode="decimal"></label>
+          <label>Exit reason<select name="exitReason">${opt('', '—', t.exitReason ? null : '')}${[...new Set([...EXIT_REASONS, ...(t.exitReason ? [t.exitReason] : [])])].map((r) => opt(r, r, t.exitReason)).join('')}</select></label>
+          <label>Exited early?${boolSelect('exitedEarly', t.exitedEarly, 'Yes — before stop/target', 'No')}</label>
+          <label>Followed plan?${boolSelect('followedPlan', t.followedPlan)}</label>
+          <label>Grade<select name="grade">${opt('', '—', t.grade ? null : '')}${['A', 'B', 'C', 'D', 'F'].map((g) => opt(g, g, t.grade)).join('')}</select></label>
+        </div>
+        <div class="field">How I feel now${picker('postEmotions', POST_EMOTIONS, t.postEmotions)}</div>
+        <label class="block">Exit notes<textarea name="exitNotes" rows="2" placeholder="Why you got out — especially if it was before your stop/target"></textarea></label>
+        <label class="block">Thoughts after<textarea name="postThoughts" rows="2"></textarea></label>
+        <div class="field">Mistakes${picker('mistakes', MISTAKES, t.mistakes)}</div>
+        <label class="block">Lesson<textarea name="lessons" rows="2"></textarea></label>
+      </fieldset>
+      <div class="factions">
+        ${isNew ? '' : `<button type="button" class="btn danger" data-delete="${esc(t.id)}">Delete</button>`}
+        <span class="ferr" id="formErr"></span><span class="grow"></span>
+        <button type="button" class="btn" data-dismiss>Cancel</button>
+        <button type="submit" class="btn primary">Save trade</button>
+      </div>
+    </form>`, true);
+    const f = $('tradeForm');
+    f.dataset.id = t.id || '';
+    for (const k of [...TEXT_FIELDS, ...NUM_FIELDS]) {
+      const el = f.elements.namedItem(k);
+      if (el && el.tagName !== 'SELECT') el.value = k === 'pnl' ? (pnlShown ?? '') : (t[k] ?? '');
+    }
+    if (t.pnlEstimated && t.pnl != null) f.elements.namedItem('pnl').placeholder = 'auto: ' + money(t.pnl) + ' est';
+    if (focus?.exit) {
+      if (!f.elements.namedItem('exitTime').value && t.date === ymd(n)) f.elements.namedItem('exitTime').value = hm(n);
+      $('exitSet').scrollIntoView({ block: 'start' });
+      setTimeout(() => f.elements.namedItem('exitPrice').focus(), 50);
+    } else if (isNew) setTimeout(() => f.elements.namedItem('instrument').focus(), 50);
+  }
+
+  function readForm(f) {
+    const out = {};
+    for (const k of TEXT_FIELDS) { const el = f.elements.namedItem(k); const v = el ? el.value.trim() : ''; out[k] = v === '' ? null : v; }
+    for (const k of NUM_FIELDS) { const el = f.elements.namedItem(k); out[k] = el ? numv(el.value) : null; }
+    for (const k of BOOL_FIELDS) { const el = f.elements.namedItem(k); out[k] = !el || el.value === '' ? null : el.value === 'true'; }
+    for (const k of Object.keys(LIST_FIELDS)) {
+      const p = f.querySelector(`[data-picker="${k}"]`);
+      const vals = [...p.querySelectorAll('button.on')].map((b) => b.dataset.val);
+      const typed = p.querySelector('input').value.trim();
+      if (typed) vals.push(...typed.split(/\s*,\s*/).filter(Boolean));
+      out[k] = vals.length ? [...new Set(vals)] : null;
+    }
+    const seg = f.querySelector('[data-seg="direction"] button.on');
+    out.direction = seg ? seg.dataset.val : null;
+    return out;
+  }
+
+  async function saveForm(f) {
+    const vals = readForm(f);
+    const err = $('formErr');
+    if (!vals.date) { err.textContent = 'Date is required.'; return; }
+    const id = f.dataset.id;
+    const original = id ? trades.find((t) => t.id === id) : null;
+    const t = original ? { ...original } : {};
+    for (const [k, v] of Object.entries(vals)) { if (v === null) delete t[k]; else t[k] = v; }
+    delete t.pnlEstimated;
+    if (vals.pnl === null) delete t.pnl;              // blank → re-estimate from prices
+    if ((vals.exitPrice != null || vals.pnl != null) && !t.exitTime && t.date === ymd(new Date())) t.exitTime = hm(new Date());
+    const n = new Date();
+    const stampNow = ymd(n) + 'T' + hm(n) + ':' + String(n.getSeconds()).padStart(2, '0');   // local time, like journal.py
+    t.updatedAt = stampNow;
+    derive(t);
+    try {
+      await commit((all) => {
+        if (original) {
+          const i = all.findIndex((x) => x.id === id);
+          if (i >= 0) all[i] = t; else all.push(t);
+        } else {
+          t.id = newId([...all, ...trades], t.date, t.entryTime);
+          t.createdAt = stampNow;
+          t.source = 'manual';
+          all.push(t);
+        }
+      });
+      selected = t.date;
+      const [y, m] = t.date.split('-').map(Number); view = { y, m: m - 1 };
+      render();
+      closeModal();
+      toast(original ? 'Trade updated' : (t.status === 'open' ? 'Trade logged — close it when you’re out' : 'Trade logged'));
+    } catch (e) { err.textContent = 'Couldn’t save: ' + (e.message || e); }
+  }
+
+  async function deleteTrade(id) {
+    const t = trades.find((x) => x.id === id); if (!t) return;
+    if (!confirm(`Delete ${t.date} ${t.instrument || ''} ${t.direction || ''} (${t.status === 'open' ? 'open' : money(t.pnl)})? This can’t be undone.`)) return;
+    try {
+      await commit((all) => { const i = all.findIndex((x) => x.id === id); if (i >= 0) all.splice(i, 1); });
+      closeModal(); toast('Trade deleted');
+    } catch (e) { alert('Couldn’t delete: ' + (e.message || e)); }
+  }
+
+  // ================= data menu: connect / export / import =================
+  function openDataMenu() {
+    const fileLine = mode === 'file'
+      ? `<strong>Connected to ${esc(fileHandle?.name || 'trades.js')}.</strong><p>Manual entries and entries Claude logs go into the same file.</p>`
+      : `<strong>Saving in this browser.</strong><p>Manual entries are kept in this browser only${scriptFound ? ', next to the trades in trades.js' : ''}. Export a backup now and then — clearing browser data erases them.</p>`;
+    openModal(`<div class="mhead"><strong>Your data</strong><button class="btn" data-dismiss>Close</button></div>
+      <div class="data-row"><div>${fileLine}</div></div>
+      <div class="data-row"><div><strong>Connect trades.js</strong>
+        <p>${canPick ? 'Pick the trades.js file in your journal folder. Your manual entries then save straight into it, in the same file Claude writes to. Chrome or Edge.' : 'This browser can’t write files. Open the page in Chrome or Edge to connect trades.js.'}</p></div>
+        ${mode === 'file' ? '<button class="btn" id="dmDisconnect">Disconnect</button>' : `<button class="btn primary" id="dmConnect" ${canPick ? '' : 'disabled'}>Connect…</button>`}</div>
+      <div class="data-row"><div><strong>Export</strong><p>Downloads every trade shown as a trades.js file. Drop it into a journal folder to use it there (or keep it as a backup).</p></div>
+        <button class="btn" id="dmExport">Export</button></div>
+      <div class="data-row"><div><strong>Import</strong><p>Adds trades from a trades.js or .json file. Trades already here (same id) are skipped.</p></div>
+        <button class="btn" id="dmImport">Import…</button></div>`);
+    $('dmConnect') && ($('dmConnect').onclick = connect);
+    $('dmDisconnect') && ($('dmDisconnect').onclick = () => { disconnect(false); closeModal(); toast('Disconnected — back to browser mode'); });
+    $('dmExport').onclick = exportData;
+    $('dmImport').onclick = () => $('importFile').click();
+  }
+  function exportData() {
+    const clean = trades.map((t) => ({ ...t }));
+    const blob = new Blob([serialize(clean)], { type: 'text/javascript' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'trades.js';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Exported ' + clean.length + ' trade' + (clean.length === 1 ? '' : 's'));
+  }
+  $('importFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    try {
+      const incoming = parseTrades(await file.text());
+      let added = 0;
+      await commit((all) => {
+        const ids = new Set([...all, ...trades].map((t) => t.id));
+        for (const t of incoming) {
+          if (t.id && ids.has(t.id)) continue;
+          const c = derive({ ...t });
+          if (!c.date) continue;
+          if (!c.id) c.id = newId([...all, ...trades], c.date, c.entryTime);
+          ids.add(c.id); all.push(c); added++;
+        }
+      });
+      closeModal();
+      toast(`Imported ${added} trade${added === 1 ? '' : 's'}` + (incoming.length - added ? ` (${incoming.length - added} skipped)` : ''));
+    } catch (err) { alert('Couldn’t import that file: ' + (err.message || err)); }
+  });
+
+  // ================= events =================
+  document.addEventListener('click', (e) => {
+    const el = (sel) => e.target.closest(sel);
+    let x;
+    if ((x = el('.tabs button'))) return showTab(x.dataset.tab);
+    if ((x = el('[data-dismiss]'))) return closeModal();
+    if (e.target.id === 'modal') return closeModal();
+    if ((x = el('[data-edit]'))) { const t = trades.find((t) => t.id === x.dataset.edit); return t && openForm(t); }
+    if ((x = el('[data-close-trade]'))) { e.stopPropagation(); const t = trades.find((t) => t.id === x.dataset.closeTrade); return t && openForm(t, { exit: true }); }
+    if ((x = el('[data-delete]'))) return deleteTrade(x.dataset.delete);
+    if ((x = el('[data-new-on]'))) return openForm(null, { date: x.dataset.newOn });
+    if ((x = el('#tradeForm [data-picker] button'))) return x.classList.toggle('on');
+    if ((x = el('#tradeForm [data-seg] button'))) { const was = x.classList.contains('on'); x.parentElement.querySelectorAll('button').forEach((b) => b.classList.remove('on')); if (!was) x.classList.add('on'); return; }
+    if ((x = el('[data-reconnect]'))) return reconnect();
+    if ((x = el('.day[data-day]'))) { selected = x.dataset.day; renderCalendar(); renderDay(); return; }
+    if ((x = el('[data-view]')) && !el('#modal')) return viewTrade(x.dataset.view);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('modal').classList.contains('on')) closeModal();
+    const custom = e.target.closest && e.target.closest('[data-custom]');
+    if (custom && e.key === 'Enter') {
+      e.preventDefault();
+      const v = custom.value.trim(); if (!v) return;
+      const p = custom.parentElement;
+      let b = [...p.querySelectorAll('button')].find((b) => b.dataset.val.toLowerCase() === v.toLowerCase());
+      if (!b) { b = document.createElement('button'); b.type = 'button'; b.dataset.val = v; b.textContent = v; p.insertBefore(b, custom); }
+      b.classList.add('on'); custom.value = '';
+    }
+  });
+  document.addEventListener('submit', (e) => { if (e.target.id === 'tradeForm') { e.preventDefault(); saveForm(e.target); } });
+  const shift = (n) => { view.m += n; if (view.m < 0) { view.m = 11; view.y--; } if (view.m > 11) { view.m = 0; view.y++; } renderStats(); renderCalendar(); };
+  $('prev').onclick = () => shift(-1);
+  $('next').onclick = () => shift(1);
+  $('todayBtn').onclick = () => { const n = new Date(); view = { y: n.getFullYear(), m: n.getMonth() }; selected = ymd(n); renderStats(); renderCalendar(); renderDay(); };
+  $('newTrade').onclick = () => openForm(null);
+  $('modePill').onclick = openDataMenu;
+
+  const savedTheme = store.get('theme', null);
+  if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+  $('theme').onclick = () => {
+    const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+    store.set('theme', document.documentElement.dataset.theme);
+  };
+
+  // ================= start =================
+  // Exposed for testing only.
+  window.__journal = { useHandle, commit, get trades() { return trades; }, get mode() { return mode; }, derive };
+
+  (async () => {
+    updateModePill(); rebuild(); render(); loadScript();
+    if (canPick) {
+      const h = await idb.get('handle');
+      if (h) {
+        try {
+          const perm = await h.queryPermission({ mode: 'readwrite' });
+          if (perm === 'granted') await useHandle(h, { migrate: false });
+          else { pendingHandle = h; notice(`Your journal file <strong>${esc(h.name)}</strong> needs permission again (browsers ask once per visit). <button class="btn small primary" data-reconnect>Reconnect</button>`); }
+        } catch { /* file gone — stay in browser mode */ }
+      }
+    }
+    setInterval(poll, 5000);
+  })();
+})();
+</script>
+</body>
+</html>
